@@ -29,6 +29,7 @@ use (web)
 ### 2. Output & Variables
 ```catting
 write("Hello World!")
+"result".123=4
 write("The result is: [$result$]")
 ```
 
