@@ -1,0 +1,1468 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Catting Studio v8.0 — Syntax Highlighting IDE</title>
+<style>
+  :root {
+    --bg: #0f172a;
+    --panel: #1e293b;
+    --panel-alt: #0b1120;
+    --border: #334155;
+    --text: #f1f5f9;
+    --muted: #94a3b8;
+    --accent: #38bdf8;
+    --green: #10b981;
+    --red: #ef4444;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+  }
+  header {
+    background: var(--panel);
+    border-bottom: 1px solid var(--border);
+    padding: 12px 20px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-weight: 700;
+    font-size: 1.15rem;
+    color: var(--accent);
+  }
+  .controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+  select, button {
+    background: var(--panel-alt);
+    color: var(--text);
+    border: 1px solid var(--border);
+    padding: 7px 13px;
+    border-radius: 8px;
+    font-size: 0.88rem;
+    cursor: pointer;
+    transition: 0.15s;
+  }
+  select:hover, button:hover {
+    border-color: var(--accent);
+  }
+  button.primary {
+    background: var(--green);
+    border-color: var(--green);
+    color: #052e16;
+    font-weight: 700;
+  }
+  button.primary:hover {
+    filter: brightness(1.1);
+  }
+  button.stop {
+    background: var(--red);
+    border-color: var(--red);
+    color: #fff;
+    font-weight: 600;
+  }
+  main {
+    flex: 1;
+    display: grid;
+    grid-template-columns: 1.15fr 1fr;
+    gap: 16px;
+    padding: 16px 20px;
+  }
+  @media (max-width: 900px) {
+    main { grid-template-columns: 1fr; }
+  }
+  .pane {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .pane-header {
+    padding: 10px 16px;
+    border-bottom: 1px solid var(--border);
+    font-size: 0.85rem;
+    color: var(--muted);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+  }
+  .tabs {
+    display: flex;
+    gap: 6px;
+  }
+  .tab-btn {
+    padding: 4px 10px;
+    border-radius: 6px;
+    font-size: 0.8rem;
+    background: transparent;
+    border: 1px solid transparent;
+    color: var(--muted);
+  }
+  .tab-btn.active {
+    background: var(--panel-alt);
+    border-color: var(--accent);
+    color: var(--accent);
+    font-weight: 600;
+  }
+
+  /* --- SYNTAX HIGHLIGHTING EDITOR --- */
+  .editor-wrapper {
+    position: relative;
+    flex: 1;
+    min-height: 430px;
+    background: var(--panel-alt);
+    overflow: hidden;
+  }
+  .editor-layer {
+    position: absolute;
+    inset: 0;
+    margin: 0;
+    padding: 16px;
+    font-family: "Fira Code", "Cascadia Code", Consolas, monospace;
+    font-size: 0.94rem;
+    line-height: 1.55;
+    letter-spacing: 0px;
+    tab-size: 2;
+    white-space: pre-wrap;
+    word-wrap: break-word;
+    overflow-wrap: break-word;
+    border: none;
+    overflow: auto;
+  }
+  #highlightLayer {
+    z-index: 1;
+    pointer-events: none;
+    color: #e2e8f0;
+  }
+  #editor {
+    z-index: 2;
+    background: transparent;
+    color: transparent;
+    caret-color: #38bdf8;
+    resize: none;
+    outline: none;
+  }
+  #editor::selection {
+    background: rgba(56, 189, 248, 0.28);
+  }
+
+  /* Token Colors */
+  .tok-comment { color: #64748b; font-style: italic; }
+  .tok-string { color: #4ade80; }
+  .tok-interp { color: #fb923c; font-weight: 600; }
+  .tok-vardecl { color: #34d399; font-weight: 700; }
+  .tok-kw { color: #c084fc; font-weight: 600; }
+  .tok-cmd { color: #38bdf8; font-weight: 600; }
+  .tok-lib { color: #22d3ee; font-weight: 600; }
+  .tok-music { color: #fbbf24; font-weight: 600; }
+  .tok-num { color: #f472b6; }
+  .tok-web { color: #fb7185; font-weight: 600; }
+
+  .console {
+    flex: 1;
+    min-height: 430px;
+    background: #060a14;
+    padding: 16px;
+    font-family: "Fira Code", Consolas, monospace;
+    font-size: 0.92rem;
+    line-height: 1.5;
+    overflow-y: auto;
+    white-space: pre-wrap;
+  }
+  .web-view {
+    display: none;
+    flex: 1;
+    min-height: 430px;
+    flex-direction: column;
+    background: #ffffff;
+  }
+  .web-view.active {
+    display: flex;
+  }
+  .browser-bar {
+    background: #e2e8f0;
+    color: #1e293b;
+    padding: 8px 14px;
+    font-size: 0.82rem;
+    border-bottom: 1px solid #cbd5e1;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .browser-dots {
+    display: flex;
+    gap: 5px;
+  }
+  .browser-dots span {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    display: inline-block;
+  }
+  .browser-title {
+    background: #ffffff;
+    padding: 3px 12px;
+    border-radius: 6px;
+    font-weight: 600;
+    border: 1px solid #cbd5e1;
+    flex: 1;
+  }
+  iframe#webFrame {
+    flex: 1;
+    width: 100%;
+    border: none;
+    background: #ffffff;
+  }
+  .log-line { margin-bottom: 4px; }
+  .log-err { color: #f87171; }
+  .log-sys { color: #38bdf8; font-style: italic; }
+  .log-sound { color: #fbbf24; }
+  .input-bar {
+    display: none;
+    padding: 10px 14px;
+    background: var(--panel);
+    border-top: 1px solid var(--border);
+    gap: 8px;
+    align-items: center;
+  }
+  .input-bar.active { display: flex; }
+  .input-bar span { color: var(--accent); font-size: 0.9rem; font-weight: 600; }
+  .input-bar input {
+    flex: 1;
+    background: var(--panel-alt);
+    border: 1px solid var(--accent);
+    color: var(--text);
+    padding: 7px 10px;
+    border-radius: 6px;
+    font-family: inherit;
+    outline: none;
+  }
+  .cheatsheet {
+    background: var(--panel);
+    border-top: 1px solid var(--border);
+    padding: 10px 20px;
+    font-size: 0.8rem;
+    color: var(--muted);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+  }
+  .legend-dot {
+    display: inline-block;
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    margin-right: 4px;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="brand">🐱 Catting Studio <span style="font-size:0.75rem;color:var(--muted);font-weight:400;">v8.0 Color Syntax</span></div>
+  <div class="controls">
+    <select id="examples" onchange="loadExample()">
+      <option value="time_music">Ritmo & Pause (use time + sound + \commenti\)</option>
+      <option value="web_popup">Web Interattivo (popup.read & popup.int.read)</option>
+      <option value="web_sound">Web + Audio (Bottone musicale)</option>
+      <option value="exit_demo">Test code.exit() (Uscita anticipata)</option>
+      <option value="demo">Demo completa (variabili, frazioni, ciclo, accordi)</option>
+      <option value="math">Matematica & Radice Quadrata (sqrt & frac)</option>
+    </select>
+    <button class="primary" onclick="runCatting()">▶ Esegui</button>
+    <button class="stop" onclick="stopCatting()">■ Stop</button>
+    <button onclick="saveCatFile()">💾 Salva .catting</button>
+    <button onclick="document.getElementById('fileLoader').click()">📂 Apri .catting</button>
+    <button onclick="clearAll()">Pulisci</button>
+    <input type="file" id="fileLoader" accept=".catting,.cat,.txt" style="display:none" onchange="loadCatFile(event)">
+  </div>
+</header>
+
+<main>
+  <div class="pane">
+    <div class="pane-header">
+      <span>Editor sorgente (.catting) — Evidenziazione attiva</span>
+      <span id="lineCount">0 righe</span>
+    </div>
+    <div class="editor-wrapper">
+      <pre id="highlightLayer" class="editor-layer" aria-hidden="true"></pre>
+      <textarea id="editor" class="editor-layer" spellcheck="false" oninput="onEditorInput()" onscroll="syncScroll()" onkeydown="handleTab(event)"></textarea>
+    </div>
+  </div>
+
+  <div class="pane">
+    <div class="pane-header">
+      <div class="tabs">
+        <button id="tabConsole" class="tab-btn active" onclick="switchTab('console')">Console & Audio</button>
+        <button id="tabWeb" class="tab-btn" onclick="switchTab('web')">🌐 Anteprima Web</button>
+      </div>
+      <button style="padding:3px 8px;font-size:0.75rem;" onclick="clearConsole()">Svuota</button>
+    </div>
+
+    <div id="console" class="console"></div>
+
+    <div id="webView" class="web-view">
+      <div class="browser-bar">
+        <div class="browser-dots">
+          <span style="background:#ef4444;"></span>
+          <span style="background:#f59e0b;"></span>
+          <span style="background:#10b981;"></span>
+        </div>
+        <div id="browserTitle" class="browser-title">Catting Web Browser</div>
+      </div>
+      <iframe id="webFrame"></iframe>
+    </div>
+
+    <div id="inputBar" class="input-bar">
+      <span id="inputPrompt">Input:</span>
+      <input type="text" id="inputField" onkeydown="if(event.key==='Enter') submitInput()">
+      <button class="primary" style="padding:6px 12px;" onclick="submitInput()">Invia</button>
+    </div>
+  </div>
+</main>
+
+<div class="cheatsheet">
+  <span>Legenda Colori v8:</span>
+  <span><i class="legend-dot" style="background:#c084fc;"></i>Blocchi (<code>if/for/so:/end</code>)</span>
+  <span><i class="legend-dot" style="background:#38bdf8;"></i>Comandi (<code>write/read/popup</code>)</span>
+  <span><i class="legend-dot" style="background:#34d399;"></i>Variabili (<code>"var".123</code>)</span>
+  <span><i class="legend-dot" style="background:#4ade80;"></i>Stringhe &amp; <span style="color:#fb923c;">[$var$]</span></span>
+  <span><i class="legend-dot" style="background:#fbbf24;"></i>Musica &amp; Unità (<code>#do</code>, <code>250ms</code>)</span>
+  <span><i class="legend-dot" style="background:#fb7185;"></i>Web (<code>{startWEB}</code>)</span>
+  <span><i class="legend-dot" style="background:#64748b;"></i>Commenti (<code>\...\</code>)</span>
+</div>
+
+<script>
+const EXAMPLES = {
+  time_music: "\\ Programma dimostrativo con use (time) e commenti \\\n" +
+    "use (time)\n" +
+    "use (sound)\n\n" +
+    "write(\"Conto alla rovescia...\")\n" +
+    "for (i=3, i>0, i-=1) so:\n" +
+    "  write(\"[$i$]...\")\n" +
+    "  play.time(1) \\ aspetta 1 secondo esatto \\\n" +
+    "end\n\n" +
+    "write(\"Via alla melodia ritmata!\")\n" +
+    "play.sound(#do)\n" +
+    "play.time(250ms) \\ pausa veloce di 250 millisecondi \\\n" +
+    "play.sound(#mi)\n" +
+    "play.time(250ms)\n" +
+    "play.sound(#sol)\n" +
+    "play.time(500ms)\n" +
+    "play.sound(#agr#do) \\ accordo finale di Do maggiore \\",
+
+  web_popup: [
+    "use (web)",
+    "use (math)",
+    "",
+    "{startWEB}",
+    'name="app_interattiva"',
+    "{head}",
+    "{title}Benvenuto su Catting Web!{*title}",
+    "{*head}",
+    "{body}",
+    '{big1 class="titolo"}App Interattiva Catting{*big1}',
+    "{deco}",
+    "play.decoration(body) {",
+    "background-color: #0f172a",
+    "color: white",
+    "text-align: center",
+    "padding-top: 30px",
+    "}",
+    'play.decoration("titolo") {',
+    "color: #38bdf8",
+    "margin-bottom: 20px",
+    "}",
+    'play.decoration("btn") {',
+    "background-color: #10b981",
+    "color: #052e16",
+    "border: none",
+    "padding: 12px 20px",
+    "margin: 6px",
+    "border-radius: 8px",
+    "font-weight: bold",
+    "}",
+    "{*deco}",
+    '{button class="btn" function="saluta"}Saluta utente{*button}',
+    '{button class="btn" function="calcola"}Calcola Radice Quadrata{*button}',
+    "{cat}",
+    "function saluta() so:",
+    '  "variabile".123 = popup.read("Come ti chiami? ")',
+    '  popup("Ciao [$variabile$]!")',
+    "end",
+    "",
+    "function calcola() so:",
+    '  "n".123 = popup.int.read("Inserisci un numero: ")',
+    '  "ris".123 = play.math(sqrt(n))',
+    '  popup("La radice quadrata di [$n$] è [$ris$]!")',
+    "end",
+    "{*cat}",
+    "{*body}",
+    "{endWEB}",
+    "",
+    "play.web(app_interattiva)"
+  ].join("\n"),
+
+  web_sound: [
+    "use (web)",
+    "use (sound)",
+    "",
+    "{startWEB}",
+    'name="code"',
+    "{head}",
+    "{title}ecco una prova!{*title}",
+    "{*head}",
+    "{body}",
+    '{big1 class="titolo"}Ciao, mondo!{*big1}',
+    "{deco}",
+    "play.decoration(body) {",
+    "background-color: black",
+    "}",
+    'play.decoration("titolo") {',
+    "color: red",
+    "background-color: #222222",
+    "padding: 30px",
+    "border: 2px solid red",
+    "}",
+    "{*deco}",
+    '{button function="ciao"}cliccami!{*button}',
+    "{cat}",
+    "function ciao() so:",
+    "play.sound(#fa)",
+    "end",
+    "{*cat}",
+    "{*body}",
+    "{endWEB}",
+    "",
+    "play.web(code)"
+  ].join("\n"),
+
+  exit_demo: [
+    "for (i=1, i<10, i+=1) so:",
+    '  write("Conteggio: [$i$]")',
+    "  if (i==4) so:",
+    '    write("Stop raggiunto con code.exit()!")',
+    "    code.exit()",
+    "  end",
+    "end",
+    "",
+    'write("Questa riga non verrà mai eseguita.")'
+  ].join("\n"),
+
+  demo: [
+    "use (math)",
+    "use (sound)",
+    "",
+    '"titolo".123 = "Catting Studio"',
+    'write("Benvenuto in [$titolo$]!")',
+    "",
+    '"f1".123 = play.math(frac 1, 2)',
+    '"f2".123 = play.math(frac 1, 3)',
+    '"somma".123 = f1 + f2',
+    'write("Somma frazioni: [$f1$] + [$f2$] = [$somma$]")',
+    'write("Radice di 144: " + play.math(sqrt(144)))',
+    "",
+    '"accordi".123 = ["#agr#do", "#agr#m#la", "#agr#fa", "#agr#sol"]',
+    "for (acc in accordi) so:",
+    '  write("Suono accordo: [$acc$]")',
+    "  play.sound(acc)",
+    "end"
+  ].join("\n"),
+
+  math: [
+    "use (math)",
+    "",
+    "function rad() so:",
+    '  "num".123 = int.read("numero: ")',
+    '  "ran".123 = play.math(sqrt(num))',
+    '  write("ecco: [$ran$]!")',
+    "end",
+    "",
+    "do(rad)"
+  ].join("\n")
+};
+
+const editor = document.getElementById("editor");
+const highlightLayer = document.getElementById("highlightLayer");
+const consoleEl = document.getElementById("console");
+const webView = document.getElementById("webView");
+const webFrame = document.getElementById("webFrame");
+const browserTitle = document.getElementById("browserTitle");
+const inputBar = document.getElementById("inputBar");
+const inputPrompt = document.getElementById("inputPrompt");
+const inputField = document.getElementById("inputField");
+
+let audioCtx = null;
+let stopRequested = false;
+let exitCalled = false;
+let inputResolver = null;
+let globalRuntime = { libs: new Set(), vars: {}, funcs: {} };
+
+// --- SYNTAX HIGHLIGHTER FOR CATTING ---
+function escapeHtml(str) {
+  return str
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
+
+function highlightStringContent(rawStr) {
+  const inner = rawStr.slice(1, -1);
+  const parts = inner.split(/(\[\$[a-zA-Z_]\w*\$\])/g);
+  const rendered = parts.map((p) => {
+    if (/^\[\$[a-zA-Z_]\w*\$\]$/.test(p)) {
+      return `<span class="tok-interp">${escapeHtml(p)}</span>`;
+    }
+    return `<span class="tok-string">${escapeHtml(p)}</span>`;
+  }).join("");
+  return `<span class="tok-string">"</span>${rendered}<span class="tok-string">"</span>`;
+}
+
+function highlightCodeChunk(chunk) {
+  // Tokenize keywords, commands, web tags, music tags, numbers
+  const tokenRegex = /(\{[a-zA-Z0-9_*-]+(?:\s+[^}]*)?\}|play\.(?:sound|math|web|time|decoration)|popup\.int\.read|popup\.read|int\.read|code\.exit|\b(?:use|write|read|popup|if|elif|else|for|while|in|function|do|end|sqrt|frac)\b|\bso:|#[a-zA-Z0-9#]+|\b\d+(?:\.\d+)?(?:hrz|ms)\b|\b\d+(?:\.\d+)?\b)/g;
+  let result = "";
+  let lastIndex = 0;
+  let m;
+
+  while ((m = tokenRegex.exec(chunk)) !== null) {
+    if (m.index > lastIndex) {
+      result += escapeHtml(chunk.slice(lastIndex, m.index));
+    }
+    const tok = m[0];
+    let cls = "";
+    if (tok.startsWith("{") && tok.endsWith("}")) {
+      cls = "tok-web";
+    } else if (tok.startsWith("play.") || tok === "use") {
+      cls = "tok-lib";
+    } else if (/^(?:if|elif|else|for|while|in|function|do|end|so:)$/.test(tok)) {
+      cls = "tok-kw";
+    } else if (/^(?:write|read|popup|popup\.read|popup\.int\.read|int\.read|code\.exit|sqrt|frac)$/.test(tok)) {
+      cls = "tok-cmd";
+    } else if (tok.startsWith("#") || /(?:hrz|ms)$/i.test(tok)) {
+      cls = "tok-music";
+    } else if (/^\d/.test(tok)) {
+      cls = "tok-num";
+    }
+    result += cls ? `<span class="${cls}">${escapeHtml(tok)}</span>` : escapeHtml(tok);
+    lastIndex = tokenRegex.lastIndex;
+  }
+
+  if (lastIndex < chunk.length) {
+    result += escapeHtml(chunk.slice(lastIndex));
+  }
+  return result;
+}
+
+function highlightCatting(code) {
+  // Split into comments (\...\), variable declarations ("name".123), strings ("..."), and code
+  const masterRegex = /(\\[^\\\n]*\\|"[a-zA-Z_]\w*"\.123|"[^"\n]*")/g;
+  let out = "";
+  let lastIdx = 0;
+  let m;
+
+  while ((m = masterRegex.exec(code)) !== null) {
+    if (m.index > lastIdx) {
+      out += highlightCodeChunk(code.slice(lastIdx, m.index));
+    }
+    const seg = m[0];
+    if (seg.startsWith("\\") && seg.endsWith("\\") && seg.length >= 2) {
+      out += `<span class="tok-comment">${escapeHtml(seg)}</span>`;
+    } else if (seg.endsWith(".123")) {
+      out += `<span class="tok-vardecl">${escapeHtml(seg)}</span>`;
+    } else if (seg.startsWith('"')) {
+      out += highlightStringContent(seg);
+    } else {
+      out += escapeHtml(seg);
+    }
+    lastIdx = masterRegex.lastIndex;
+  }
+
+  if (lastIdx < code.length) {
+    out += highlightCodeChunk(code.slice(lastIdx));
+  }
+
+  if (code.endsWith("\n")) {
+    out += " ";
+  }
+  return out;
+}
+
+function updateHighlight() {
+  highlightLayer.innerHTML = highlightCatting(editor.value);
+}
+
+function syncScroll() {
+  highlightLayer.scrollTop = editor.scrollTop;
+  highlightLayer.scrollLeft = editor.scrollLeft;
+}
+
+function onEditorInput() {
+  updateLineCount();
+  updateHighlight();
+}
+
+function handleTab(e) {
+  if (e.key === "Tab") {
+    e.preventDefault();
+    const start = editor.selectionStart;
+    const end = editor.selectionEnd;
+    editor.value = editor.value.substring(0, start) + "  " + editor.value.substring(end);
+    editor.selectionStart = editor.selectionEnd = start + 2;
+    onEditorInput();
+  }
+}
+
+function init() {
+  editor.value = EXAMPLES.time_music;
+  onEditorInput();
+}
+
+function unlockAudio() {
+  if (!audioCtx) {
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  }
+  if (audioCtx.state === "suspended") {
+    audioCtx.resume();
+  }
+}
+
+function switchTab(tab) {
+  const tabCon = document.getElementById("tabConsole");
+  const tabWeb = document.getElementById("tabWeb");
+  if (tab === "web") {
+    tabWeb.classList.add("active");
+    tabCon.classList.remove("active");
+    consoleEl.style.display = "none";
+    webView.classList.add("active");
+  } else {
+    tabCon.classList.add("active");
+    tabWeb.classList.remove("active");
+    webView.classList.remove("active");
+    consoleEl.style.display = "block";
+  }
+}
+
+function updateLineCount() {
+  const count = editor.value.split("\n").length;
+  document.getElementById("lineCount").textContent = count + (count === 1 ? " riga" : " righe");
+}
+
+function loadExample() {
+  const key = document.getElementById("examples").value;
+  editor.value = EXAMPLES[key] || "";
+  onEditorInput();
+}
+
+function clearConsole() {
+  consoleEl.innerHTML = "";
+}
+
+function clearAll() {
+  editor.value = "";
+  onEditorInput();
+  clearConsole();
+}
+
+function log(msg, cls = "") {
+  const div = document.createElement("div");
+  div.className = "log-line " + cls;
+  div.textContent = msg;
+  consoleEl.appendChild(div);
+  consoleEl.scrollTop = consoleEl.scrollHeight;
+}
+
+function saveCatFile() {
+  const blob = new Blob([editor.value], { type: "text/plain;charset=utf-8" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "programma.catting";
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
+function loadCatFile(event) {
+  const file = event.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = (e) => {
+    editor.value = e.target.result;
+    onEditorInput();
+    log("Caricato file: " + file.name, "log-sys");
+  };
+  reader.readAsText(file);
+  event.target.value = "";
+}
+
+function askUser(promptText) {
+  switchTab("console");
+  return new Promise((resolve) => {
+    inputPrompt.textContent = promptText || "Input:";
+    inputField.value = "";
+    inputBar.classList.add("active");
+    inputField.focus();
+    inputResolver = resolve;
+  });
+}
+
+function submitInput() {
+  if (!inputResolver) return;
+  const val = inputField.value;
+  inputBar.classList.remove("active");
+  log("> " + val, "log-sys");
+  const r = inputResolver;
+  inputResolver = null;
+  r(val);
+}
+
+function stopCatting() {
+  stopRequested = true;
+  if (inputResolver) {
+    inputBar.classList.remove("active");
+    inputResolver("");
+    inputResolver = null;
+  }
+  log("Esecuzione interrotta.", "log-sys");
+}
+
+// --- STRIP COMMENTS (\commento\) ---
+function stripCattingComments(source) {
+  let out = "";
+  let inStr = false;
+  let inComment = false;
+  for (let i = 0; i < source.length; i++) {
+    const ch = source[i];
+    if (inComment) {
+      if (ch === "\\") {
+        inComment = false;
+      } else if (ch === "\n") {
+        out += "\n";
+      }
+      continue;
+    }
+    if (ch === '"') {
+      inStr = !inStr;
+      out += ch;
+      continue;
+    }
+    if (!inStr && ch === "\\") {
+      inComment = true;
+      continue;
+    }
+    out += ch;
+  }
+  return out;
+}
+
+// --- TIME ENGINE (use (time)) ---
+function sleepMs(ms) {
+  return new Promise((resolve) => {
+    const start = Date.now();
+    const timer = setInterval(() => {
+      if (stopRequested || exitCalled || Date.now() - start >= ms) {
+        clearInterval(timer);
+        resolve();
+      }
+    }, 20);
+  });
+}
+
+// --- FRAZIONI ESATTE ---
+function gcd(a, b) {
+  a = Math.abs(a); b = Math.abs(b);
+  while (b) { [a, b] = [b, a % b]; }
+  return a || 1;
+}
+
+class Frac {
+  constructor(n, d = 1) {
+    if (d === 0) throw new Error("Divisione per zero nella frazione");
+    if (d < 0) { n = -n; d = -d; }
+    const g = gcd(n, d);
+    this.n = n / g;
+    this.d = d / g;
+  }
+  add(other) {
+    const o = other instanceof Frac ? other : new Frac(Number(other), 1);
+    return new Frac(this.n * o.d + o.n * this.d, this.d * o.d);
+  }
+  sub(other) {
+    const o = other instanceof Frac ? other : new Frac(Number(other), 1);
+    return new Frac(this.n * o.d - o.n * this.d, this.d * o.d);
+  }
+  toString() {
+    return this.d === 1 ? String(this.n) : `${this.n}/${this.d}`;
+  }
+}
+
+// --- AUDIO ENGINE ---
+const NOTE_FREQS = {
+  do: 261.63,
+  re: 293.66,
+  mi: 329.63,
+  fa: 349.23,
+  sol: 392.00,
+  la: 440.00,
+  si: 493.88
+};
+
+function parseSoundSpec(spec) {
+  const s = String(spec).trim();
+  const hrzMatch = s.match(/^(\d+(?:\.\d+)?)hrz$/i);
+  if (hrzMatch) {
+    return { freqs: [parseFloat(hrzMatch[1])], label: s };
+  }
+  if (s.startsWith("#")) {
+    const tags = s.split("#").filter(Boolean);
+    const noteName = tags[tags.length - 1].toLowerCase();
+    const base = NOTE_FREQS[noteName];
+    if (!base) throw new Error("Nota sconosciuta: #" + noteName);
+    const isChord = tags.includes("agr");
+    const isMinor = tags.includes("m");
+    const isInv1 = tags.includes("r1");
+    const isInv2 = tags.includes("r2");
+
+    if (!isChord) {
+      return { freqs: [base], label: s };
+    }
+    const thirdRatio = isMinor ? Math.pow(2, 3 / 12) : Math.pow(2, 4 / 12);
+    const fifthRatio = Math.pow(2, 7 / 12);
+    let f1 = base;
+    let f2 = base * thirdRatio;
+    let f3 = base * fifthRatio;
+    if (isInv1) {
+      f1 *= 2;
+    } else if (isInv2) {
+      f1 *= 2;
+      f2 *= 2;
+    }
+    return { freqs: [f1, f2, f3], label: s };
+  }
+  throw new Error("Formato suono non valido: " + s);
+}
+
+async function playSound(spec) {
+  unlockAudio();
+  if (audioCtx.state === "suspended") {
+    await audioCtx.resume();
+  }
+  const parsed = parseSoundSpec(spec);
+  log("♪ Suono: " + parsed.label, "log-sound");
+
+  return new Promise((resolve) => {
+    const now = audioCtx.currentTime;
+    const duration = 0.55;
+    parsed.freqs.forEach((freq) => {
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = parsed.freqs.length > 1 ? "triangle" : "sine";
+      osc.frequency.setValueAtTime(freq, now);
+      gain.gain.setValueAtTime(0.001, now);
+      gain.gain.exponentialRampToValueAtTime(0.25 / parsed.freqs.length, now + 0.03);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start(now);
+      osc.stop(now + duration);
+    });
+    setTimeout(resolve, duration * 1000 + 30);
+  });
+}
+
+// --- WEB 2.0 COMPILER ({startWEB} ... {endWEB}) ---
+function normalizeCssBlock(rawCss) {
+  return rawCss
+    .split("\n")
+    .map((line) => {
+      let l = line.trim();
+      if (!l) return "";
+      if (l.includes(":") && !l.endsWith(";") && !l.endsWith("{") && !l.endsWith("}")) {
+        l += ";";
+      }
+      return l;
+    })
+    .filter(Boolean)
+    .join("\n");
+}
+
+function compileCattingWeb(rawBlock) {
+  let text = rawBlock;
+  let pageName = "pagina";
+  const nameMatch = text.match(/name\s*=\s*"([^"]+)"/);
+  if (nameMatch) {
+    pageName = nameMatch[1];
+    text = text.replace(nameMatch[0], "");
+  }
+
+  let title = pageName;
+  const titleMatch = text.match(/\{title\}([\s\S]*?)\{\*title\}/);
+  if (titleMatch) {
+    title = titleMatch[1].trim();
+  }
+
+  function mapTagName(tag) {
+    const map = {
+      big1: "h1",
+      big2: "h2",
+      big3: "h3",
+      big4: "h4",
+      big5: "h5",
+      big6: "h6"
+    };
+    return map[tag] || tag;
+  }
+
+  let cssRules = [];
+  text = text.replace(/\{deco\}([\s\S]*?)\{\*deco\}/g, (_, decoBody) => {
+    const ruleRegex = /play\.decoration\(([^)]+)\)\s*\{([\s\S]*?)\}/g;
+    let rm;
+    while ((rm = ruleRegex.exec(decoBody)) !== null) {
+      let target = rm[1].trim();
+      const props = normalizeCssBlock(rm[2]);
+      if (target.startsWith('"') && target.endsWith('"')) {
+        target = "." + target.slice(1, -1);
+      } else {
+        target = mapTagName(target);
+      }
+      cssRules.push(`${target} {\n${props}\n}`);
+    }
+    return "";
+  });
+
+  let catScripts = [];
+  text = text.replace(/\{cat\}([\s\S]*?)\{\*cat\}/g, (_, catBody) => {
+    catScripts.push(catBody.trim());
+    return "";
+  });
+
+  let bodyContent = text;
+  const bodyMatch = text.match(/\{body\}([\s\S]*?)\{\*body\}/);
+  if (bodyMatch) {
+    bodyContent = bodyMatch[1].trim();
+  }
+
+  bodyContent = bodyContent.replace(/\{\*([a-zA-Z0-9_-]+)\}/g, (_, tag) => {
+    return `</${mapTagName(tag)}>`;
+  });
+
+  bodyContent = bodyContent.replace(/\{([a-zA-Z0-9_-]+)((?:\s+[^}]*)?)\}/g, (_, tag, attrs) => {
+    const htmlTag = mapTagName(tag);
+    let cleanAttrs = (attrs || "").replace(/function\s*=\s*"([^"]+)"/g, (_, fnName) => {
+      return `onclick="window.runCatWebFunc('${fnName}')"`;
+    });
+    return `<${htmlTag}${cleanAttrs}>`;
+  });
+
+  const fullHtml = `<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>${title}</title>
+<style>
+  body { font-family: sans-serif; padding: 16px; }
+  button { cursor: pointer; padding: 6px 12px; font-size: 1rem; }
+  ${cssRules.join("\n")}
+</style>
+</head>
+<body>
+${bodyContent}
+<script>
+window.runCatWebFunc = function(fnName) {
+  window.parent.postMessage({ type: "catting-web-call", fnName: fnName, script: ${JSON.stringify(catScripts.join("\n"))} }, "*");
+};
+<\/script>
+</body>
+</html>`;
+
+  return { pageName, title, fullHtml, catScript: catScripts.join("\n") };
+}
+
+window.addEventListener("message", async (event) => {
+  if (event.data && event.data.type === "catting-web-call") {
+    unlockAudio();
+    stopRequested = false;
+    exitCalled = false;
+    const { fnName, script } = event.data;
+    const codeToRun = script + "\ndo(" + fnName + ")";
+    await executeCattingCode(codeToRun, true);
+  }
+});
+
+// --- INTERPRETER ---
+async function runCatting() {
+  unlockAudio();
+  stopRequested = false;
+  exitCalled = false;
+  clearConsole();
+  switchTab("console");
+  globalRuntime = { libs: new Set(), vars: {}, funcs: {} };
+  await executeCattingCode(editor.value, false);
+}
+
+async function executeCattingCode(sourceCode, isSubCall) {
+  const cleanCode = stripCattingComments(sourceCode);
+  const webPages = {};
+
+  let codeWithoutWeb = cleanCode.replace(/\{startWEB\}([\s\S]*?)\{endWEB\}/g, (_, inner) => {
+    const compiled = compileCattingWeb(inner);
+    webPages[compiled.pageName] = compiled;
+    return "";
+  });
+
+  const rawLines = codeWithoutWeb.split("\n");
+  const lines = rawLines.map((l) => l.trim()).filter((l) => l.length > 0 && !l.startsWith("//"));
+
+  const libs = globalRuntime.libs;
+  const vars = globalRuntime.vars;
+  const funcs = globalRuntime.funcs;
+
+  function interpolate(str) {
+    return str.replace(/\[\$([a-zA-Z_]\w*)\$\]/g, (_, name) => {
+      if (!(name in vars)) throw new Error(`Variabile '${name}' non definita`);
+      return String(vars[name]);
+    });
+  }
+
+  function splitTopLevel(expr, sep) {
+    const parts = [];
+    let current = "";
+    let depth = 0;
+    let inStr = false;
+    for (let i = 0; i < expr.length; i++) {
+      const ch = expr[i];
+      if (ch === '"') inStr = !inStr;
+      if (!inStr) {
+        if (ch === "(" || ch === "[") depth++;
+        if (ch === ")" || ch === "]") depth--;
+        if (depth === 0 && expr.slice(i, i + sep.length) === sep) {
+          parts.push(current.trim());
+          current = "";
+          i += sep.length - 1;
+          continue;
+        }
+      }
+      current += ch;
+    }
+    parts.push(current.trim());
+    return parts;
+  }
+
+  async function evalExpr(expr) {
+    expr = expr.trim();
+
+    if (expr.startsWith('"') && expr.endsWith('"') && splitTopLevel(expr, "+").length === 1) {
+      return interpolate(expr.slice(1, -1));
+    }
+
+    if (expr.startsWith("[") && expr.endsWith("]")) {
+      const inner = expr.slice(1, -1).trim();
+      if (!inner) return [];
+      const items = splitTopLevel(inner, ",");
+      const res = [];
+      for (const it of items) res.push(await evalExpr(it));
+      return res;
+    }
+
+    if (/^\d+(?:\.\d+)?hrz$/i.test(expr) || expr.startsWith("#")) {
+      return expr;
+    }
+
+    let m;
+    if ((m = expr.match(/^popup\.int\.read\((.*)\)$/))) {
+      const promptText = m[1].trim() ? String(await evalExpr(m[1])) : "Inserisci un numero:";
+      const ans = window.prompt(promptText);
+      if (ans === null) {
+        stopRequested = true;
+        return 0;
+      }
+      const num = parseInt(ans, 10);
+      if (isNaN(num)) throw new Error(`Input popup non numerico: '${ans}'`);
+      return num;
+    }
+    if ((m = expr.match(/^popup\.read\((.*)\)$/))) {
+      const promptText = m[1].trim() ? String(await evalExpr(m[1])) : "Inserisci testo:";
+      const ans = window.prompt(promptText);
+      if (ans === null) {
+        stopRequested = true;
+        return "";
+      }
+      return ans;
+    }
+
+    if ((m = expr.match(/^int\.read\((.*)\)$/))) {
+      const promptText = m[1].trim() ? String(await evalExpr(m[1])) : "Inserisci un numero:";
+      const ans = await askUser(promptText);
+      const num = parseInt(ans, 10);
+      if (isNaN(num)) throw new Error(`Input non numerico: '${ans}'`);
+      return num;
+    }
+    if ((m = expr.match(/^read\((.*)\)$/))) {
+      const promptText = m[1].trim() ? String(await evalExpr(m[1])) : "Inserisci testo:";
+      return await askUser(promptText);
+    }
+
+    if ((m = expr.match(/^play\.math\((.*)\)$/))) {
+      if (!libs.has("math")) throw new Error("Libreria 'math' non importata. Usa: use (math)");
+      const inner = m[1].trim();
+      let mm;
+      if ((mm = inner.match(/^sqrt\((.*)\)$/))) {
+        const val = Number(await evalExpr(mm[1]));
+        return Math.sqrt(val);
+      }
+      if ((mm = inner.match(/^frac\s+(.+),\s*(.+)$/))) {
+        const num = Number(await evalExpr(mm[1]));
+        const den = Number(await evalExpr(mm[2]));
+        return new Frac(num, den);
+      }
+      throw new Error("Comando math non riconosciuto: " + inner);
+    }
+
+    if ((m = expr.match(/^play\.sound\((.*)\)$/))) {
+      if (!libs.has("sound")) throw new Error("Libreria 'sound' non importata. Usa: use (sound)");
+      return await evalExpr(m[1]);
+    }
+
+    if ((m = expr.match(/^write\((.*)\)$/))) {
+      const val = await evalExpr(m[1]);
+      log(String(val));
+      return val;
+    }
+
+    const addParts = splitTopLevel(expr, "+");
+    if (addParts.length > 1) {
+      let acc = await evalExpr(addParts[0]);
+      for (let i = 1; i < addParts.length; i++) {
+        const rhs = await evalExpr(addParts[i]);
+        if (acc instanceof Frac || rhs instanceof Frac) {
+          acc = (acc instanceof Frac ? acc : new Frac(Number(acc))).add(rhs);
+        } else if (typeof acc === "string" || typeof rhs === "string") {
+          acc = String(acc) + String(rhs);
+        } else {
+          acc = Number(acc) + Number(rhs);
+        }
+      }
+      return acc;
+    }
+
+    const subParts = splitTopLevel(expr, "-");
+    if (subParts.length > 1 && subParts[0] !== "") {
+      let acc = await evalExpr(subParts[0]);
+      for (let i = 1; i < subParts.length; i++) {
+        const rhs = await evalExpr(subParts[i]);
+        if (acc instanceof Frac || rhs instanceof Frac) {
+          acc = (acc instanceof Frac ? acc : new Frac(Number(acc))).sub(rhs);
+        } else {
+          acc = Number(acc) - Number(rhs);
+        }
+      }
+      return acc;
+    }
+
+    if (/^-?\d+(?:\.\d+)?$/.test(expr)) {
+      return Number(expr);
+    }
+
+    if ((m = expr.match(/^([a-zA-Z_]\w*)\[(.+)\]$/))) {
+      const arr = vars[m[1]];
+      if (!Array.isArray(arr)) throw new Error(`'${m[1]}' non è una lista`);
+      const idx = Number(await evalExpr(m[2]));
+      return arr[idx];
+    }
+
+    if (/^[a-zA-Z_]\w*$/.test(expr)) {
+      if (!(expr in vars)) throw new Error(`Variabile '${expr}' non definita`);
+      return vars[expr];
+    }
+
+    throw new Error("Espressione non valida: " + expr);
+  }
+
+  async function evalCond(cond) {
+    const ops = ["==", "!=", "<=", ">=", "<", ">"];
+    for (const op of ops) {
+      const parts = splitTopLevel(cond, op);
+      if (parts.length === 2) {
+        const l = await evalExpr(parts[0]);
+        const r = await evalExpr(parts[1]);
+        switch (op) {
+          case "==": return String(l) === String(r);
+          case "!=": return String(l) !== String(r);
+          case "<": return Number(l) < Number(r);
+          case ">": return Number(l) > Number(r);
+          case "<=": return Number(l) <= Number(r);
+          case ">=": return Number(l) >= Number(r);
+        }
+      }
+    }
+    return Boolean(await evalExpr(cond));
+  }
+
+  function findMatchingEnd(startIdx) {
+    let depth = 1;
+    for (let i = startIdx + 1; i < lines.length; i++) {
+      if (lines[i].endsWith("so:") && !lines[i].startsWith("elif") && !lines[i].startsWith("else")) {
+        depth++;
+      } else if (lines[i] === "end") {
+        depth--;
+        if (depth === 0) return i;
+      }
+    }
+    throw new Error("Blocco aperto con 'so:' ma senza 'end' corrispondente");
+  }
+
+  async function execBlock(startIdx, endIdx) {
+    let i = startIdx;
+    while (i < endIdx) {
+      if (stopRequested || exitCalled) return;
+      const line = lines[i];
+      let m;
+
+      if (/^code\.exit\(\s*\)$/.test(line)) {
+        exitCalled = true;
+        log("⏹ Programma chiuso tramite code.exit().", "log-sys");
+        return;
+      }
+
+      if ((m = line.match(/^use\s*\(([a-zA-Z_]\w*)\)$/))) {
+        libs.add(m[1]);
+        i++;
+        continue;
+      }
+
+      if ((m = line.match(/^"([a-zA-Z_]\w*)"\.123\s*=\s*(.+)$/))) {
+        const val = await evalExpr(m[2]);
+        if (stopRequested) return;
+        vars[m[1]] = val;
+        i++;
+        continue;
+      }
+
+      if ((m = line.match(/^([a-zA-Z_]\w*)\s*\+=\s*(.+)$/))) {
+        if (!(m[1] in vars)) throw new Error(`Variabile '${m[1]}' non definita`);
+        const rhs = await evalExpr(m[2]);
+        vars[m[1]] = (typeof vars[m[1]] === "string" || typeof rhs === "string")
+          ? String(vars[m[1]]) + String(rhs)
+          : Number(vars[m[1]]) + Number(rhs);
+        i++;
+        continue;
+      }
+
+      if ((m = line.match(/^([a-zA-Z_]\w*)\s*-=\s*(.+)$/))) {
+        if (!(m[1] in vars)) throw new Error(`Variabile '${m[1]}' non definita`);
+        const rhs = await evalExpr(m[2]);
+        vars[m[1]] = Number(vars[m[1]]) - Number(rhs);
+        i++;
+        continue;
+      }
+
+      if ((m = line.match(/^([a-zA-Z_]\w*)\s*=\s*(.+)$/))) {
+        const val = await evalExpr(m[2]);
+        if (stopRequested) return;
+        vars[m[1]] = val;
+        i++;
+        continue;
+      }
+
+      // play.time(1) o play.time(1000ms)
+      if ((m = line.match(/^play\.time\((.*)\)$/))) {
+        if (!libs.has("time")) throw new Error("Libreria 'time' non importata. Usa: use (time)");
+        const rawArg = m[1].trim();
+        let ms = 0;
+        const msMatch = rawArg.match(/^(\d+(?:\.\d+)?)ms$/i);
+        if (msMatch) {
+          ms = parseFloat(msMatch[1]);
+        } else {
+          const secs = Number(await evalExpr(rawArg));
+          if (isNaN(secs) || secs < 0) throw new Error("Durata play.time non valida: " + rawArg);
+          ms = secs * 1000;
+        }
+        await sleepMs(ms);
+        i++;
+        continue;
+      }
+
+      if ((m = line.match(/^play\.sound\((.*)\)$/))) {
+        if (!libs.has("sound")) throw new Error("Libreria 'sound' non importata. Usa: use (sound)");
+        const spec = await evalExpr(m[1]);
+        await playSound(spec);
+        i++;
+        continue;
+      }
+
+      if ((m = line.match(/^play\.web\(([a-zA-Z_]\w*)\)$/))) {
+        if (!libs.has("web")) throw new Error("Libreria 'web' non importata. Usa: use (web)");
+        const page = webPages[m[1]];
+        if (!page) throw new Error(`Pagina web '${m[1]}' non trovata. Definisci name="${m[1]}" in {startWEB}`);
+        browserTitle.textContent = page.title;
+        webFrame.srcdoc = page.fullHtml;
+        switchTab("web");
+        log(`🌐 Pagina web '${m[1]}' avviata.`, "log-sys");
+        i++;
+        continue;
+      }
+
+      if ((m = line.match(/^popup\((.*)\)$/))) {
+        const val = await evalExpr(m[1]);
+        alert(String(val));
+        i++;
+        continue;
+      }
+
+      if ((m = line.match(/^write\((.*)\)$/))) {
+        const val = await evalExpr(m[1]);
+        log(String(val));
+        i++;
+        continue;
+      }
+
+      if ((m = line.match(/^function\s+([a-zA-Z_]\w*)\(\)\s*so:$/))) {
+        const endBlock = findMatchingEnd(i);
+        funcs[m[1]] = { start: i + 1, end: endBlock };
+        i = endBlock + 1;
+        continue;
+      }
+
+      if ((m = line.match(/^do\(([a-zA-Z_]\w*)\)$/))) {
+        const fn = funcs[m[1]];
+        if (!fn) throw new Error(`Funzione '${m[1]}' non definita`);
+        await execBlock(fn.start, fn.end);
+        if (stopRequested || exitCalled) return;
+        i++;
+        continue;
+      }
+
+      if ((m = line.match(/^if\s*\((.+)\)\s*so:$/))) {
+        const endBlock = findMatchingEnd(i);
+        const branches = [];
+        let curCond = m[1];
+        let curStart = i + 1;
+        let depth = 1;
+
+        for (let j = i + 1; j <= endBlock; j++) {
+          const l = lines[j];
+          if (l.endsWith("so:") && !l.startsWith("elif") && !l.startsWith("else")) {
+            depth++;
+          } else if (l === "end") {
+            depth--;
+            if (depth === 0) {
+              branches.push({ cond: curCond, start: curStart, end: j });
+            }
+          } else if (depth === 1) {
+            let em;
+            if ((em = l.match(/^elif\s*\((.+)\)\s*so:$/))) {
+              branches.push({ cond: curCond, start: curStart, end: j });
+              curCond = em[1];
+              curStart = j + 1;
+            } else if (l === "else so:") {
+              branches.push({ cond: curCond, start: curStart, end: j });
+              curCond = null;
+              curStart = j + 1;
+            }
+          }
+        }
+
+        for (const b of branches) {
+          if (b.cond === null || (await evalCond(b.cond))) {
+            await execBlock(b.start, b.end);
+            break;
+          }
+        }
+        if (stopRequested || exitCalled) return;
+        i = endBlock + 1;
+        continue;
+      }
+
+      if ((m = line.match(/^for\s*\(([a-zA-Z_]\w*)\s+in\s+([a-zA-Z_]\w*)\)\s*so:$/))) {
+        const endBlock = findMatchingEnd(i);
+        const list = vars[m[2]];
+        if (!Array.isArray(list)) throw new Error(`'${m[2]}' non è una lista`);
+        for (const item of list) {
+          if (stopRequested || exitCalled) break;
+          vars[m[1]] = item;
+          await execBlock(i + 1, endBlock);
+        }
+        if (stopRequested || exitCalled) return;
+        i = endBlock + 1;
+        continue;
+      }
+
+      if ((m = line.match(/^for\s*\(([^,]+),([^,]+),([^)]+)\)\s*so:$/))) {
+        const endBlock = findMatchingEnd(i);
+        const initStr = m[1].trim();
+        const condStr = m[2].trim();
+        const stepStr = m[3].trim();
+
+        const initMatch = initStr.match(/^([a-zA-Z_]\w*)\s*=\s*(.+)$/);
+        if (initMatch) vars[initMatch[1]] = await evalExpr(initMatch[2]);
+
+        let safety = 0;
+        while (await evalCond(condStr)) {
+          if (stopRequested || exitCalled) break;
+          if (++safety > 5000) throw new Error("Ciclo infinito interrotto per sicurezza");
+          await execBlock(i + 1, endBlock);
+          if (stopRequested || exitCalled) break;
+          const stepInc = stepStr.match(/^([a-zA-Z_]\w*)\s*\+=\s*(.+)$/);
+          const stepDec = stepStr.match(/^([a-zA-Z_]\w*)\s*-=\s*(.+)$/);
+          const stepAss = stepStr.match(/^([a-zA-Z_]\w*)\s*=s*(.+)$/);
+          if (stepInc) {
+            vars[stepInc[1]] = Number(vars[stepInc[1]]) + Number(await evalExpr(stepInc[2]));
+          } else if (stepDec) {
+            vars[stepDec[1]] = Number(vars[stepDec[1]]) - Number(await evalExpr(stepDec[2]));
+          } else if (stepAss) {
+            vars[stepAss[1]] = await evalExpr(stepAss[2]);
+          }
+        }
+        if (stopRequested || exitCalled) return;
+        i = endBlock + 1;
+        continue;
+      }
+
+      if ((m = line.match(/^while\s*\((.+)\)\s*so:$/))) {
+        const endBlock = findMatchingEnd(i);
+        let safety = 0;
+        while (await evalCond(m[1])) {
+          if (stopRequested || exitCalled) break;
+          if (++safety > 5000) throw new Error("Ciclo infinito interrotto per sicurezza");
+          await execBlock(i + 1, endBlock);
+        }
+        if (stopRequested || exitCalled) return;
+        i = endBlock + 1;
+        continue;
+      }
+
+      throw new Error("Comando non riconosciuto: " + line);
+    }
+  }
+
+  try {
+    await execBlock(0, lines.length);
+    if (!stopRequested && !exitCalled && !isSubCall) log("✓ Programma terminato.", "log-sys");
+  } catch (err) {
+    log("Errore Catting: " + err.message, "log-err");
+  }
+}
+
+init();
+</script>
+</body>
+</html>
