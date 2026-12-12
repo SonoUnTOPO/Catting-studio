@@ -20,8 +20,10 @@
 ### 1. Libraries & Comments
 ```catting
 \ This is a comment \
-use(time)
-use(sound)
+use (time)
+use (sound)
+use (math)
+use (web)
 ```
 
 ### 2. Output & Variables
@@ -32,6 +34,7 @@ write("The result is: [$result$]")
 
 ### 3. Loops (`for`)
 ```catting
+use (time)
 for (i=3, i>0, i-=1) so:
   write("[$i$] ... ")
   play.time(1)
@@ -40,6 +43,7 @@ end
 
 ### 4. Music & Sound
 ```catting
+use (sound)
 play.sound(#do)
 play.time(250ms)
 play.sound(#mi)
