@@ -27,13 +27,13 @@ use(sound)
 ### 2. Output & Variables
 ```catting
 write("Hello World!")
-write("The result is: [result]")
+write("The result is: [$result$]")
 ```
 
 ### 3. Loops (`for`)
 ```catting
 for (i=3, i>0, i-=1) so:
-  write("[i] ... ")
+  write("[$i$] ... ")
   play.time(1)
 end
 ```
